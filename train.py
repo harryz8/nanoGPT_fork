@@ -95,8 +95,10 @@ def main():
         loss.backward()
         optimizer.step()
 
-    context = torch.zeros((1, 1), dtype=torch.long, device=device)
-    print(decode(model.generate(context, max_new_tokens=1000)[0].tolist()))
+    torch.save(model.state_dict(), 'nanoGPT.pth')
+
+    # context = torch.zeros((1, 1), dtype=torch.long, device=device)
+    # print(decode(model.generate(context, max_new_tokens=1000)[0].tolist()))
 
 
 if __name__ == "__main__":
