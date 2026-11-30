@@ -38,7 +38,16 @@ def main():
     model.load_state_dict(torch.load('nanoGPT.pth'))
 
     context = torch.zeros((1, 1), dtype=torch.long, device=device)
-    print(decode(model.generate(context, max_new_tokens=1000)[0].tolist()))
+    outp = model.generate(context, max_new_tokens=1000)
+    # print(decode(outp[0][0].tolist()))
+    # print(outp[1])
+
+    model2 = BigramPositionalLanguageModel(vocab_size, size_embedding_dimention, context_window_size, number_of_heads, number_of_layers, dropout, device, input_h=outp[1])
+    model2 = model.to(device)
+    model2.load_state_dict(torch.load('nanoGPT2.pth'))
+
+    opt2 = model2.generate(context, max_new_tokens=1000)
+    print(decode(opt2[0][0].tolist()))
 
 
 if __name__ == "__main__":

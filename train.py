@@ -20,7 +20,7 @@ def estimate_loss(model, train_data, val_data, eval_iters, context_window_size, 
         losses = torch.zeros(eval_iters)
         for k in range(eval_iters):
             X, Y = get_batch(split[1], context_window_size, batch_size, device)
-            logits, loss = model(X, Y)
+            logits, loss, _ = model(X, Y)
             losses[k] = loss.item()
         out[split[0]] = losses.mean()
     model.train()
@@ -42,7 +42,9 @@ def main():
     number_of_layers = 6
     dropout = 0.2
 
-    torch.manual_seed(1337)
+    # torch.manual_seed(1337)
+    torch.manual_seed(1258)
+
 
     text = ""
     with open("input.txt", "r") as file:
@@ -90,12 +92,12 @@ def main():
             losses = estimate_loss(model, train_data, val_data, eval_iters, context_window_size, batch_size, device)
             print(f"Step: {steps}, train loss: {losses['train']:.4f}, val loss: {losses['validate']:.4f}")
         inputs, labels = get_batch(train_data, context_window_size, batch_size, device)
-        logits, loss = model(inputs, labels)
+        logits, loss, _ = model(inputs, labels)
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         optimizer.step()
 
-    torch.save(model.state_dict(), 'nanoGPT.pth')
+    torch.save(model.state_dict(), 'nanoGPT2.pth')
 
     # context = torch.zeros((1, 1), dtype=torch.long, device=device)
     # print(decode(model.generate(context, max_new_tokens=1000)[0].tolist()))

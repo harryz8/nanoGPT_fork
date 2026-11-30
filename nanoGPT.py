@@ -4,9 +4,11 @@ import torch.nn as nn
 import torch
 
 class BigramPositionalLanguageModel(nn.Module):
-    def __init__(self, vocab_size, size_embedding_dimention, size_context_window, number_of_heads, number_of_layers, dropout, device):
+    def __init__(self, vocab_size, size_embedding_dimention, size_context_window, number_of_heads, number_of_layers, dropout, device, input_h=None):
         super().__init__()
         self.size_context_window = size_context_window
+        self.size_embedding_dimention = size_embedding_dimention
+        self.input = input_h
         self.token_embedding_table = nn.Embedding(vocab_size, size_embedding_dimention)
         self.position_embedding_table = nn.Embedding(size_context_window, size_embedding_dimention) # also parameters also referred to as (block_size, n_emb)
         self.blocks = nn.Sequential(*[Block(size_embedding_dimention, number_of_heads, size_context_window, dropout) for _ in range(number_of_layers)])
@@ -15,7 +17,7 @@ class BigramPositionalLanguageModel(nn.Module):
         # language model head converts the features of each token back into kind of "probabilities" of all potential next tokens (characters in this case) in the vocab
         self.device = device
     
-    def forward(self, idx, targets=None):
+    def forward(self, idx, targets=None, index=0):
         B, T = idx.shape
         token_embedding = self.token_embedding_table(idx) # (Batch, Time, Channels_embedding)
         # Channel = what the model currently knows about that token
@@ -24,6 +26,12 @@ class BigramPositionalLanguageModel(nn.Module):
         x = token_embedding + position_embedding # (B, T, C) <- torch expands out position_embedding to have a dimention B to match token_embedding
         x = self.blocks(x)
         x = self.final_layer_norm(x)
+        #-----------------------------------------
+        steering_vec = torch.zeros(size=x.shape, device = self.device)
+        if self.input != None and index != 0:
+            steering_vec = self.input[index] - self.input[index-1]
+        x = x + steering_vec
+        #-----------------------------------------
         logits = self.language_model_head(x) # (Batch, Time, Channels_vocab) 
         # ^ i.e. it gets the probabilities for each next token for that each token, i.e. gets the embedding table row for each token
         if targets == None:
@@ -33,20 +41,22 @@ class BigramPositionalLanguageModel(nn.Module):
             logits = logits.view(B*T, C) # flattens first 2 dimentions        
             targets = targets.view(B*T)
             loss = nn.functional.cross_entropy(logits, targets)
-        return logits, loss
+        return logits, loss, x
     
     def generate(self, idx, max_new_tokens):
-        for _ in range(max_new_tokens):
+        hidden_layers = []
+        for i in range(max_new_tokens):
             # crop idx to the last size_context_window tokens
             idx_cond = idx[:, -self.size_context_window:]
             # get the predictions
-            logits, loss = self(idx_cond)
+            logits, loss, hidden_layer = self(idx_cond, index=i)
+            hidden_layers.append(hidden_layer.detach().cpu())
             # focus only on the last time step
             logits = logits[:, -1, :] # becomes (B, C)
             probs = nn.functional.softmax(logits, dim=-1)
             idx_next = torch.multinomial(probs, num_samples=1)
             idx = torch.cat((idx, idx_next), dim=1)
-        return idx
+        return (idx, hidden_layers)
 
 class Block(nn.Module):
     """ Transformer block: communication followed by computation """
